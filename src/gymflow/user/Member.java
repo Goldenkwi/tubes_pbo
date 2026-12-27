@@ -9,6 +9,7 @@ import gymflow.membership.Membership;
 import gymflow.membership.MembershipPlan;
 import gymflow.payment.Invoice;
 import gymflow.payment.Payment;
+import gymflow.util.Money;
 
 public class Member extends User {
     private final String memberId;
@@ -26,6 +27,20 @@ public class Member extends User {
     public Member(String id, String name, String email, String passwordHash, String memberId,
             LocalDate joinedAt, Membership membership, List<Invoice> invoices) {
         super(id, name, email, passwordHash);
+        if (memberId == null || memberId.isBlank() || memberId.length() > 36) {
+            throw new IllegalArgumentException("ID member harus berisi 1–36 karakter.");
+        }
+        if (joinedAt == null) {
+            throw new IllegalArgumentException("Tanggal bergabung member wajib diisi.");
+        }
+        if (invoices == null) {
+            throw new IllegalArgumentException("Daftar invoice member wajib ada.");
+        }
+        for (Invoice invoice : invoices) {
+            if (invoice == null) {
+                throw new IllegalArgumentException("Daftar invoice member tidak boleh memuat null.");
+            }
+        }
         this.memberId = memberId;
         this.joinedAt = joinedAt;
         this.membership = membership;
@@ -51,27 +66,37 @@ public class Member extends User {
 
     public synchronized boolean payInvoice(Invoice invoice, Payment payment) {
         if (!invoices.contains(invoice) || !Invoice.UNPAID.equals(invoice.getStatus())
-                || payment == null || Double.compare(payment.getAmount(), invoice.getAmount()) != 0) {
+                || payment == null || invoice.getAmount().compareTo(payment.getAmount()) != 0) {
             return false;
         }
-        Membership updated = nextMembership(invoice.getPlan(), invoice.getDurationMonthsSnapshot());
         if (!invoice.pay(payment)) {
             return false;
         }
+        Membership updated = nextMembership();
+        updated.activateFromPaidInvoice(invoice);
         membership = updated;
         return true;
     }
 
-    public synchronized void applyMembership(MembershipPlan plan, int durationMonths) {
-        membership = nextMembership(plan, durationMonths);
+    /**
+     * Finalisasi pembayaran QRIS yang sebelumnya tersimpan PENDING di DB.
+     */
+    public synchronized boolean settleQrisPayment(Invoice invoice, Payment confirmedPayment) {
+        if (!invoices.contains(invoice) || !invoice.completePendingPayment(confirmedPayment)) {
+            return false;
+        }
+        Membership updated = nextMembership();
+        updated.activateFromPaidInvoice(invoice);
+        membership = updated;
+        return true;
     }
 
-    private Membership nextMembership(MembershipPlan plan, int durationMonths) {
-        Membership updated = membership == null ? new Membership()
-                : new Membership(membership.getId(), membership.getStartDate(), membership.getEndDate(),
-                        membership.getStatus(), membership.getPlan());
-        updated.activateOrExtend(plan, durationMonths);
-        return updated;
+    private Membership nextMembership() {
+        if (membership == null) {
+            return new Membership();
+        }
+        return new Membership(membership.getId(), membership.getStartDate(), membership.getEndDate(),
+                membership.getStatus(), membership.getPlan());
     }
 
     public Membership getMembership() {
@@ -92,8 +117,8 @@ public class Member extends User {
                     membership.getStatus(), membership.getPlan().getName(), membership.getEndDate());
         }
         for (Invoice invoice : getInvoices()) {
-            System.out.printf("%s | %s | Rp %.2f | %s%n", invoice.getInvoiceNumber(),
-                    invoice.getPlanNameSnapshot(), invoice.getAmount(), invoice.getStatus());
+            System.out.printf("%s | %s | %s | %s%n", invoice.getInvoiceNumber(),
+                    invoice.getPlanNameSnapshot(), Money.format(invoice.getAmount()), invoice.getStatus());
         }
     }
 }
