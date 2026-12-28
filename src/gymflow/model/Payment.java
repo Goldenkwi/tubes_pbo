@@ -1,61 +1,99 @@
 package gymflow.model;
 
+import java.time.LocalDate;
+
 public abstract class Payment implements IsiTabel {
   protected int id;
-  protected Invoice invoice;
+  protected Member member;
+  protected MembershipPlan plan;
+  protected User petugas;
+  protected String namaPaket;
   protected int jumlah;
-  protected String status;
   protected String tanggalBayar;
+  protected LocalDate mulai;
+  protected LocalDate berakhir;
 
   // pembayaran baru
-  public Payment(Invoice invoice, int jumlah) {
-    if (jumlah != invoice.getJumlah()) {
-      throw new IllegalArgumentException("Nominal harus pas " + Rupiah.format(invoice.getJumlah()) + "!");
+  public Payment(Member member, MembershipPlan plan, User petugas) {
+    this.member = member;
+    this.plan = plan;
+    this.petugas = petugas;
+    this.namaPaket = plan.getNama();
+    this.jumlah = plan.getHarga();
+
+    // masih aktif = disambung dari tanggal berakhir, jadi sisa harinya gak hangus
+    if (member.isAktif()) {
+      this.mulai = member.getAktifSampai();
+    } else {
+      this.mulai = LocalDate.now();
     }
-    this.invoice = invoice;
-    this.jumlah = jumlah;
-    this.status = "PENDING";
+    this.berakhir = mulai.plusMonths(plan.getDurasiBulan());
   }
 
   // dari database
-  public Payment(int id, Invoice invoice, int jumlah, String status, String tanggalBayar) {
+  public Payment(int id, Member member, MembershipPlan plan, User petugas, String namaPaket, int jumlah,
+      String tanggalBayar, LocalDate mulai, LocalDate berakhir) {
     this.id = id;
-    this.invoice = invoice;
+    this.member = member;
+    this.plan = plan;
+    this.petugas = petugas;
+    this.namaPaket = namaPaket;
     this.jumlah = jumlah;
-    this.status = status;
     this.tanggalBayar = tanggalBayar;
+    this.mulai = mulai;
+    this.berakhir = berakhir;
+  }
+
+  // salin pembayaran lama, dipakai waktu ganti metode
+  public Payment(Payment lama) {
+    this(lama.id, lama.member, lama.plan, lama.petugas, lama.namaPaket, lama.jumlah, lama.tanggalBayar, lama.mulai,
+        lama.berakhir);
   }
 
   public abstract String getMetode();
 
-  // tunai langsung lunas, kalau QRIS harus di cek admin dulu
-  public abstract boolean isLangsungLunas();
+  public abstract String getReferensi();
 
-  public abstract String getKeterangan();
+  // class anak nambahin info nya sendiri
+  public String getPesanLunas() {
+    return "Lunas! " + member.getNama() + " aktif sampai " + berakhir;
+  }
 
   public int getId() {
     return id;
   }
 
-  public Invoice getInvoice() {
-    return invoice;
+  public Member getMember() {
+    return member;
+  }
+
+  public MembershipPlan getPlan() {
+    return plan;
+  }
+
+  public User getPetugas() {
+    return petugas;
+  }
+
+  public String getNamaPaket() {
+    return namaPaket;
   }
 
   public int getJumlah() {
     return jumlah;
   }
 
-  public String getStatus() {
-    return status;
+  public LocalDate getMulai() {
+    return mulai;
   }
 
-  public String getTanggalBayar() {
-    return tanggalBayar;
+  public LocalDate getBerakhir() {
+    return berakhir;
   }
 
   @Override
   public Object[] keBaris() {
-    return new Object[] { invoice.getNomor(), invoice.getMember().getNama(), getMetode(), Rupiah.format(jumlah),
-        status, tanggalBayar, getKeterangan() };
+    return new Object[] { tanggalBayar, member.getNama(), namaPaket, Rupiah.format(jumlah), getMetode(),
+        getReferensi(), mulai, berakhir, petugas.getNama() };
   }
 }

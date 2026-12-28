@@ -1,8 +1,7 @@
 package gymflow.gui;
 
 import gymflow.database.DbUser;
-import gymflow.model.AdminGym;
-import gymflow.model.Member;
+import gymflow.model.InputException;
 import gymflow.model.User;
 import java.awt.GridLayout;
 import java.sql.SQLException;
@@ -26,9 +25,7 @@ public class FrameLogin extends JFrame {
     setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
     JButton btnLogin = new JButton("Login");
-    JButton btnDaftar = new JButton("Daftar Member");
     btnLogin.addActionListener(e -> login());
-    btnDaftar.addActionListener(e -> new FrameDaftar().setVisible(true));
 
     JPanel panel = new JPanel(new GridLayout(0, 2, 10, 10));
     panel.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
@@ -36,7 +33,7 @@ public class FrameLogin extends JFrame {
     panel.add(tfEmail);
     panel.add(new JLabel("Password"));
     panel.add(tfPassword);
-    panel.add(btnDaftar);
+    panel.add(new JLabel());
     panel.add(btnLogin);
     add(panel);
 
@@ -46,14 +43,10 @@ public class FrameLogin extends JFrame {
 
   private void login() {
     try {
-      User user = dbUser.login(tfEmail.getText(), new String(tfPassword.getPassword()));
-      if (user instanceof AdminGym) {
-        new FrameAdmin((AdminGym) user).setVisible(true);
-      } else {
-        new FrameMember((Member) user).setVisible(true);
-      }
+      User petugas = dbUser.login(tfEmail.getText(), new String(tfPassword.getPassword()));
+      new FrameUtama(petugas).setVisible(true);
       dispose();
-    } catch (SQLException | IllegalArgumentException ex) {
+    } catch (SQLException | InputException ex) {
       Pesan.error(this, ex);
     }
   }

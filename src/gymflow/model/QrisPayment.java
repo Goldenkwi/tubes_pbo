@@ -1,31 +1,32 @@
 package gymflow.model;
 
+import java.time.LocalDate;
+
 public class QrisPayment extends Payment {
-  private String provider;
   private String referensi;
 
-  public QrisPayment(Invoice invoice, int jumlah, String provider, String referensi) {
-    super(invoice, jumlah);
-    if (referensi.isBlank()) {
-      throw new IllegalArgumentException("Nomor referensi wajib di isi!");
-    }
-    this.provider = provider;
-    this.referensi = referensi.trim();
+  public QrisPayment(Member member, MembershipPlan plan, User petugas, String referensi) {
+    super(member, plan, petugas);
+    setReferensi(referensi);
   }
 
-  public QrisPayment(int id, Invoice invoice, int jumlah, String status, String tanggalBayar, String provider,
-      String referensi) {
-    super(id, invoice, jumlah, status, tanggalBayar);
-    this.provider = provider;
+  // dari database
+  public QrisPayment(int id, Member member, MembershipPlan plan, User petugas, String namaPaket, int jumlah,
+      String tanggalBayar, LocalDate mulai, LocalDate berakhir, String referensi) {
+    super(id, member, plan, petugas, namaPaket, jumlah, tanggalBayar, mulai, berakhir);
     this.referensi = referensi;
   }
 
-  public String getProvider() {
-    return provider;
+  public QrisPayment(Payment lama, String referensi) {
+    super(lama);
+    setReferensi(referensi);
   }
 
-  public String getReferensi() {
-    return referensi;
+  private void setReferensi(String referensi) {
+    if (referensi.isBlank()) {
+      throw new InputException("Nomor referensi QRIS wajib di isi!");
+    }
+    this.referensi = referensi.trim();
   }
 
   @Override
@@ -34,12 +35,12 @@ public class QrisPayment extends Payment {
   }
 
   @Override
-  public boolean isLangsungLunas() {
-    return false;
+  public String getReferensi() {
+    return referensi;
   }
 
   @Override
-  public String getKeterangan() {
-    return provider + ", ref: " + referensi;
+  public String getPesanLunas() {
+    return super.getPesanLunas() + "\nQRIS diterima, ref: " + referensi;
   }
 }

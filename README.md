@@ -1,6 +1,6 @@
 # GymFlow
 
-Aplikasi desktop buat ngatur membership gym. Dibuat pakai Java Swing dan MySQL.
+Aplikasi desktop buat petugas gym: ngatur member, paket, dan pembayaran membership. Dibuat pakai Java Swing dan MySQL.
 
 ## Cara menjalankan
 
@@ -8,46 +8,55 @@ Aplikasi desktop buat ngatur membership gym. Dibuat pakai Java Swing dan MySQL.
    - phpMyAdmin atau MySQL Workbench: buka file nya lalu jalankan.
    - PowerShell: `cmd /c "mysql -u root -p < database\gymflow.sql"`
    - CMD, Linux, Mac: `mysql -u root -p < database/gymflow.sql`
+   - Kalau sebelumnya sudah punya database `gymflow` versi lama, hapus dulu: `DROP DATABASE gymflow;`
 2. Kalau MySQL kalian pakai password, salin `db.properties.contoh` jadi `db.properties` lalu isi passwordnya.
 3. Jalankan `buat-jar.bat` (Windows) atau `sh buat-jar.sh` (Linux/Mac). Butuh JDK 17 ke atas.
 4. Jalankan `java -jar GymFlow.jar` dari folder ini. Folder `lib` harus ada di sebelah jar nya.
 
-Login admin awal: `admin@gym.com` / `admin123`
+Login awal: `admin@gym.com` / `admin123`
 
 ## Fitur
 
-| Admin | Member |
-| --- | --- |
-| Tambah, edit, hapus, cari member, reset password | Daftar dan login |
-| Tambah, edit, hapus paket | Lihat dan beli paket |
-| Buat invoice, terima bayar tunai | Kirim bukti bayar QRIS |
-| Konfirmasi atau tolak QRIS | Lihat riwayat pembayaran |
-| Ubah dan hapus membership | Lihat masa aktif membership |
+| Tab | Tabel database | Isinya |
+| --- | --- | --- |
+| Member | `members` | Tambah, edit, hapus, cari, lihat aktif sampai kapan |
+| Paket | `membership_plans` | Tambah, edit, hapus, nonaktifkan paket |
+| Transaksi | `payments` | Terima bayaran, ubah metode, hapus pembayaran terakhir |
+| Petugas | `users` | Tambah, edit, ganti password, hapus akun petugas |
 
 ## Alur bayar
 
-1. Member beli paket, invoice dibuat dengan status `UNPAID` dan berlaku 24 jam.
-2. Bayarnya ada dua cara:
-   - Tunai: admin catat uangnya, langsung `PAID`.
-   - QRIS: member kirim nomor referensi (`PENDING`), lalu admin cek dan konfirmasi jadi `PAID`.
-3. Begitu `PAID`, membership aktif. Kalau masih aktif, masa aktifnya ditambah dari tanggal berakhir yang lama.
+1. Petugas pilih member, paket, dan metode.
+2. CASH: isi uang yang diterima, nanti muncul kembaliannya. QRIS: cek uangnya sudah masuk, lalu isi nomor referensi.
+3. Membership langsung aktif. Kalau masih aktif, disambung dari tanggal berakhir yang lama.
 
 ## Isi folder src/gymflow
 
 | Folder | Isi |
 | --- | --- |
-| `model` | Class data: User, Member, AdminGym, MembershipPlan, Membership, Invoice, Payment |
+| `model` | Class data dan aturannya |
 | `database` | Koneksi dan query (INSERT, SELECT, UPDATE, DELETE) tiap tabel |
 | `gui` | Tampilan Swing |
 
-## Konsep PBO yang dipakai
+## Materi PBO yang dipakai
 
-| Konsep | Contohnya |
+| Materi | Contohnya di kode |
 | --- | --- |
-| Enkapsulasi | Atribut `private`/`protected`, diambil lewat getter |
-| Pewarisan | `Member` dan `AdminGym` dari `User`, `CashPayment` dan `QrisPayment` dari `Payment` |
-| Abstract class | `User`, `Payment`, `PanelData`, `FrameUtama` |
-| Interface | `IsiTabel`, dipakai semua data yang tampil di tabel |
-| Polimorfisme | `isLangsungLunas()` di `DbPayment.tambahPayment`, `muatData()` di `FrameUtama.muatUlang` |
-| Asosiasi | `Invoice` punya `Member` dan `MembershipPlan`, `Payment` punya `Invoice` |
-| Eksepsi | `throw` di constructor model, `try-catch` di panel |
+| Class, objek, constructor | Semua class di `model` |
+| Enkapsulasi | Atribut `private`, diubah lewat setter yang ngecek isinya: `Member.setNoHp` |
+| Overloading constructor, `this(...)` | `Member`, `User`, `MembershipPlan`, `Payment` |
+| Overloading method | `DbMember.getMember()` dan `getMember(keyword)`, `DbUser.editUser` |
+| `static` dan `final` | `Rupiah.format`, `User.MIN_PASSWORD`, `final class Rupiah` |
+| Asosiasi | `Payment` menyimpan nama dan harga dari `MembershipPlan` (`namaPaket`, `jumlah`) |
+| Agregasi | `Payment` punya objek `Member`, `MembershipPlan`, `User` yang dikirim lewat constructor |
+| Komposisi | `FrameUtama` membuat sendiri `PanelMember`, `PanelPlan`, `PanelPayment`, `PanelUser` |
+| Pewarisan, `super`, `protected` | `CashPayment` dan `QrisPayment` dari `Payment`, semua panel dari `PanelData` |
+| Overriding | `getPesanLunas()` di `CashPayment` dan `QrisPayment` |
+| Abstract class dan method | `Payment.getMetode()`, `PanelData.muatData()` |
+| Interface | `IsiTabel`, dipakai `User`, `Member`, `MembershipPlan`, `Payment` |
+| Polimorfisme | `p.getPesanLunas()` di `PanelPayment.bayar`, `panel.muatData()` di `FrameUtama.muatUlang` |
+| `instanceof` dan casting | `DbPayment.cekReferensi`, `FrameUtama.muatUlang` |
+| Exception buatan sendiri, `throw` | `InputException` |
+| `try`, `catch`, `finally`, `throws` | `catch` di semua panel, `finally` di semua class `Db...` |
+| ArrayList | `daftar` di semua panel |
+| GUI Swing dan JDBC | Package `gui` dan `database` |

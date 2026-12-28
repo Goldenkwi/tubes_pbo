@@ -1,30 +1,27 @@
 package gymflow.gui;
 
-import gymflow.database.DbUser;
+import gymflow.database.DbMember;
+import gymflow.model.InputException;
 import gymflow.model.Member;
 import java.sql.SQLException;
 import java.util.ArrayList;
-import javax.swing.JPasswordField;
 import javax.swing.JTextField;
 
 public class PanelMember extends PanelData {
-  private DbUser dbUser = new DbUser();
+  private DbMember dbMember = new DbMember();
   private ArrayList<Member> daftar = new ArrayList<>();
   private JTextField tfNama = new JTextField();
-  private JTextField tfEmail = new JTextField();
-  private JPasswordField tfPassword = new JPasswordField();
+  private JTextField tfNoHp = new JTextField();
   private JTextField tfCari = new JTextField();
 
   public PanelMember() {
-    super(new String[] { "ID", "Nama", "Email", "Tanggal Gabung" });
+    super(new String[] { "ID", "Nama", "No HP", "Tanggal Gabung", "Aktif Sampai", "Status" });
     tambahInput("Nama", tfNama);
-    tambahInput("Email", tfEmail);
-    tambahInput("Password (buat tambah / reset)", tfPassword);
-    tambahInput("Cari nama atau email", tfCari);
+    tambahInput("No HP", tfNoHp);
+    tambahInput("Cari nama atau no HP", tfCari);
 
     tambahTombol("Tambah", e -> tambah());
     tambahTombol("Edit", e -> edit());
-    tambahTombol("Reset Password", e -> resetPassword());
     tambahTombol("Hapus", e -> hapus());
     tambahTombol("Cari", e -> muatData());
 
@@ -35,7 +32,7 @@ public class PanelMember extends PanelData {
   @Override
   public void muatData() {
     try {
-      daftar = dbUser.getMember(tfCari.getText().trim());
+      daftar = dbMember.getMember(tfCari.getText().trim());
       model.setRowCount(0);
       for (Member m : daftar) {
         tambahBaris(m);
@@ -49,24 +46,23 @@ public class PanelMember extends PanelData {
     int baris = tabel.getSelectedRow();
     if (baris != -1) {
       tfNama.setText(daftar.get(baris).getNama());
-      tfEmail.setText(daftar.get(baris).getEmail());
+      tfNoHp.setText(daftar.get(baris).getNoHp());
     }
   }
 
   private void kosongkan() {
     tfNama.setText("");
-    tfEmail.setText("");
-    tfPassword.setText("");
+    tfNoHp.setText("");
+    tfCari.setText("");
     muatData();
   }
 
   private void tambah() {
     try {
-      Member m = new Member(tfNama.getText(), tfEmail.getText());
-      dbUser.tambahMember(m, new String(tfPassword.getPassword()));
+      dbMember.tambahMember(new Member(tfNama.getText(), tfNoHp.getText()));
       Pesan.info(this, "Member berhasil ditambah!");
       kosongkan();
-    } catch (SQLException | IllegalArgumentException ex) {
+    } catch (SQLException | InputException ex) {
       Pesan.error(this, ex);
     }
   }
@@ -76,28 +72,14 @@ public class PanelMember extends PanelData {
     if (baris == -1) {
       return;
     }
-    Member lama = daftar.get(baris);
     try {
-      Member baru = new Member(lama.getId(), tfNama.getText(), tfEmail.getText(), lama.getMemberId(),
-          lama.getTanggalGabung());
-      dbUser.editMember(baru);
+      Member lama = daftar.get(baris);
+      Member baru = new Member(lama.getId(), tfNama.getText(), tfNoHp.getText(), lama.getTanggalGabung(),
+          lama.getAktifSampai());
+      dbMember.editMember(baru);
       Pesan.info(this, "Member berhasil di edit!");
       kosongkan();
-    } catch (SQLException | IllegalArgumentException ex) {
-      Pesan.error(this, ex);
-    }
-  }
-
-  private void resetPassword() {
-    int baris = barisDipilih();
-    if (baris == -1) {
-      return;
-    }
-    try {
-      dbUser.resetPassword(daftar.get(baris), new String(tfPassword.getPassword()));
-      Pesan.info(this, "Password " + daftar.get(baris).getNama() + " berhasil di reset!");
-      kosongkan();
-    } catch (SQLException | IllegalArgumentException ex) {
+    } catch (SQLException | InputException ex) {
       Pesan.error(this, ex);
     }
   }
@@ -108,7 +90,7 @@ public class PanelMember extends PanelData {
       return;
     }
     try {
-      dbUser.hapusMember(daftar.get(baris));
+      dbMember.hapusMember(daftar.get(baris));
       kosongkan();
     } catch (SQLException ex) {
       Pesan.error(this, ex);

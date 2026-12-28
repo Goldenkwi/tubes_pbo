@@ -1,6 +1,7 @@
 package gymflow.gui;
 
 import gymflow.database.DbPlan;
+import gymflow.model.InputException;
 import gymflow.model.MembershipPlan;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -14,7 +15,7 @@ public class PanelPlan extends PanelData {
   private JTextField tfTipe = new JTextField();
   private JTextField tfHarga = new JTextField();
   private JTextField tfDurasi = new JTextField();
-  private JCheckBox cbAktif = new JCheckBox("Bisa dibeli member", true);
+  private JCheckBox cbAktif = new JCheckBox("Masih dijual", true);
 
   public PanelPlan() {
     super(new String[] { "ID", "Nama", "Tipe", "Harga", "Durasi", "Aktif" });
@@ -76,7 +77,7 @@ public class PanelPlan extends PanelData {
       dbPlan.tambahPlan(bacaForm(0));
       Pesan.info(this, "Paket berhasil ditambah!");
       kosongkan();
-    } catch (SQLException | IllegalArgumentException ex) {
+    } catch (SQLException | InputException | NumberFormatException ex) {
       Pesan.error(this, ex);
     }
   }
@@ -90,7 +91,7 @@ public class PanelPlan extends PanelData {
       dbPlan.editPlan(bacaForm(daftar.get(baris).getId()));
       Pesan.info(this, "Paket berhasil di edit!");
       kosongkan();
-    } catch (SQLException | IllegalArgumentException ex) {
+    } catch (SQLException | InputException | NumberFormatException ex) {
       Pesan.error(this, ex);
     }
   }

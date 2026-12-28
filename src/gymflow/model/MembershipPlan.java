@@ -8,15 +8,20 @@ public class MembershipPlan implements IsiTabel {
   private int durasiBulan;
   private boolean aktif;
 
+  // paket baru, id nya nanti dibuat database
+  public MembershipPlan(String nama, String tipe, int harga, int durasiBulan, boolean aktif) {
+    this(0, nama, tipe, harga, durasiBulan, aktif);
+  }
+
   public MembershipPlan(int id, String nama, String tipe, int harga, int durasiBulan, boolean aktif) {
     if (nama.isBlank() || tipe.isBlank()) {
-      throw new IllegalArgumentException("Nama dan tipe paket wajib di isi!");
+      throw new InputException("Nama dan tipe paket wajib di isi!");
     }
     if (harga <= 0) {
-      throw new IllegalArgumentException("Harga harus lebih dari 0!");
+      throw new InputException("Harga harus lebih dari 0!");
     }
     if (durasiBulan < 1 || durasiBulan > 120) {
-      throw new IllegalArgumentException("Durasi harus 1 sampai 120 bulan!");
+      throw new InputException("Durasi harus 1 sampai 120 bulan!");
     }
     this.id = id;
     this.nama = nama.trim();

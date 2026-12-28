@@ -1,184 +1,137 @@
 package gymflow.database;
 
-import gymflow.model.AdminGym;
 import gymflow.model.CashPayment;
-import gymflow.model.Invoice;
+import gymflow.model.InputException;
+import gymflow.model.Member;
+import gymflow.model.MembershipPlan;
 import gymflow.model.Payment;
 import gymflow.model.QrisPayment;
+import gymflow.model.User;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
-import java.sql.Types;
+import java.time.LocalDate;
 import java.util.ArrayList;
 
 public class DbPayment {
   private final Koneksi k = new Koneksi();
-  private final DbMembership dbMembership = new DbMembership();
 
-  // memberId 0 = pembayaran semua member
-  public ArrayList<Payment> getPayment(int memberId) throws SQLException {
+  public ArrayList<Payment> getPayment() throws SQLException {
     ArrayList<Payment> daftar = new ArrayList<>();
     Connection conn = k.getConnection();
-    String kueri = "SELECT py.id AS payment_id, py.method, py.provider, py.provider_reference, "
-        + "py.amount AS payment_amount, py.status AS payment_status, py.paid_at, "
-        + "a.id AS admin_id, a.name AS admin_name, a.email AS admin_email, " + DbInvoice.KOLOM
-        + " FROM payments py JOIN (" + DbInvoice.TABEL + ") ON py.invoice_id = i.id "
-        + "LEFT JOIN users a ON py.recorded_by_user_id = a.id "
-        + "WHERE ? = 0 OR i.member_id = ? ORDER BY py.id DESC";
-    PreparedStatement ps = conn.prepareStatement(kueri);
-    ps.setInt(1, memberId);
-    ps.setInt(2, memberId);
-    ResultSet rs = ps.executeQuery();
-    while (rs.next()) {
-      int id = rs.getInt("payment_id");
-      Invoice invoice = DbInvoice.bacaInvoice(rs);
-      int jumlah = rs.getInt("payment_amount");
-      String status = rs.getString("payment_status");
-      String tanggal = rs.getString("paid_at");
-
-      if (rs.getString("method").equals("CASH")) {
-        AdminGym admin = new AdminGym(rs.getInt("admin_id"), rs.getString("admin_name"), rs.getString("admin_email"));
-        daftar.add(new CashPayment(id, invoice, jumlah, status, tanggal, admin));
-      } else {
-        daftar.add(new QrisPayment(id, invoice, jumlah, status, tanggal, rs.getString("provider"),
-            rs.getString("provider_reference")));
+    try {
+      // JOIN ke 3 tabel karena pembayaran butuh data member, paket, dan petugasnya
+      String kueri = "SELECT py.id, py.plan_name AS nama_paket, py.method, py.reference, py.amount, py.paid_at, "
+          + "py.start_date, py.end_date, u.id AS user_id, u.name AS user_name, u.email, "
+          + DbMember.KOLOM + ", " + DbPlan.KOLOM
+          + " FROM payments py JOIN members m ON py.member_id = m.id "
+          + "JOIN membership_plans p ON py.plan_id = p.id "
+          + "JOIN users u ON py.user_id = u.id ORDER BY py.id DESC";
+      PreparedStatement ps = conn.prepareStatement(kueri);
+      ResultSet rs = ps.executeQuery();
+      while (rs.next()) {
+        daftar.add(bacaPayment(rs));
       }
+    } finally {
+      conn.close();
     }
-    rs.close();
-    ps.close();
-    conn.close();
     return daftar;
   }
 
-  // Bayar itu ngubah 3 tabel (payments, invoices, memberships).
-  // Auto commit dimatikan supaya kalau satu gagal, semuanya dibatalkan (rollback).
+  // class nya dipilih dari kolom method
+  private Payment bacaPayment(ResultSet rs) throws SQLException {
+    int id = rs.getInt("id");
+    Member member = DbMember.bacaMember(rs);
+    MembershipPlan plan = DbPlan.bacaPlan(rs);
+    User petugas = new User(rs.getInt("user_id"), rs.getString("user_name"), rs.getString("email"));
+    String namaPaket = rs.getString("nama_paket");
+    int jumlah = rs.getInt("amount");
+    String tanggal = rs.getString("paid_at");
+    LocalDate mulai = LocalDate.parse(rs.getString("start_date"));
+    LocalDate berakhir = LocalDate.parse(rs.getString("end_date"));
+
+    switch (rs.getString("method")) {
+      case "CASH":
+        return new CashPayment(id, member, plan, petugas, namaPaket, jumlah, tanggal, mulai, berakhir);
+      case "QRIS":
+        return new QrisPayment(id, member, plan, petugas, namaPaket, jumlah, tanggal, mulai, berakhir,
+            rs.getString("reference"));
+      default:
+        throw new SQLException("Metode " + rs.getString("method") + " gak dikenal");
+    }
+  }
+
+  // p bisa CashPayment atau QrisPayment, isinya ngikutin class aslinya
   public void tambahPayment(Payment p) throws SQLException {
     Connection conn = k.getConnection();
-    conn.setAutoCommit(false);
     try {
-      cekBolehBayar(conn, p.getInvoice());
-      int paymentId = insert(conn, p);
-      if (p.isLangsungLunas()) {
-        lunasi(conn, paymentId, p.getInvoice());
+      cekReferensi(conn, p);
+      String kueri = "INSERT INTO payments (member_id, plan_id, user_id, plan_name, method, reference, amount, "
+          + "paid_at, start_date, end_date) VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?)";
+      PreparedStatement ps = conn.prepareStatement(kueri);
+      ps.setInt(1, p.getMember().getId());
+      ps.setInt(2, p.getPlan().getId());
+      ps.setInt(3, p.getPetugas().getId());
+      ps.setString(4, p.getNamaPaket());
+      ps.setString(5, p.getMetode());
+      ps.setString(6, p.getReferensi());
+      ps.setInt(7, p.getJumlah());
+      ps.setString(8, p.getMulai().toString());
+      ps.setString(9, p.getBerakhir().toString());
+      ps.executeUpdate();
+    } finally {
+      conn.close();
+    }
+  }
+
+  // yang boleh di edit cuma metode dan nomor referensi
+  public void editPayment(Payment p) throws SQLException {
+    Connection conn = k.getConnection();
+    try {
+      cekReferensi(conn, p);
+      PreparedStatement ps = conn.prepareStatement("UPDATE payments SET method = ?, reference = ? WHERE id = ?");
+      ps.setString(1, p.getMetode());
+      ps.setString(2, p.getReferensi());
+      ps.setInt(3, p.getId());
+      ps.executeUpdate();
+    } finally {
+      conn.close();
+    }
+  }
+
+  // Cuma pembayaran terakhir member yang boleh dihapus.
+  // Kalau yang tengah dihapus, masa aktifnya jadi bolong.
+  public void hapusPayment(Payment p) throws SQLException {
+    Connection conn = k.getConnection();
+    try {
+      PreparedStatement ps = conn.prepareStatement("SELECT MAX(id) AS terakhir FROM payments WHERE member_id = ?");
+      ps.setInt(1, p.getMember().getId());
+      ResultSet rs = ps.executeQuery();
+      rs.next();
+      if (rs.getInt("terakhir") != p.getId()) {
+        throw new InputException("Yang bisa dihapus cuma pembayaran terakhir " + p.getMember().getNama() + "!");
       }
-      conn.commit();
-    } catch (SQLException | IllegalArgumentException e) {
-      conn.rollback();
-      throw e;
+
+      ps = conn.prepareStatement("DELETE FROM payments WHERE id = ?");
+      ps.setInt(1, p.getId());
+      ps.executeUpdate();
     } finally {
       conn.close();
     }
   }
 
-  // admin sudah cek uang QRIS nya masuk
-  public void konfirmasi(Payment p) throws SQLException {
-    Connection conn = k.getConnection();
-    conn.setAutoCommit(false);
-    try {
-      lunasi(conn, p.getId(), p.getInvoice());
-      conn.commit();
-    } catch (SQLException | IllegalArgumentException e) {
-      conn.rollback();
-      throw e;
-    } finally {
-      conn.close();
+  // satu bukti QRIS gak boleh dipakai 2 kali
+  private void cekReferensi(Connection conn, Payment p) throws SQLException {
+    if (p instanceof QrisPayment) {
+      PreparedStatement ps = conn
+          .prepareStatement("SELECT id FROM payments WHERE method = 'QRIS' AND reference = ? AND id <> ?");
+      ps.setString(1, p.getReferensi());
+      ps.setInt(2, p.getId());
+      ResultSet rs = ps.executeQuery();
+      if (rs.next()) {
+        throw new InputException("Nomor referensi " + p.getReferensi() + " sudah pernah dipakai!");
+      }
     }
-  }
-
-  public boolean tolak(Payment p) throws SQLException {
-    Connection conn = k.getConnection();
-    PreparedStatement ps = conn
-        .prepareStatement("UPDATE payments SET status = 'FAILED' WHERE id = ? AND status = 'PENDING'");
-    ps.setInt(1, p.getId());
-    int rowAffected = ps.executeUpdate();
-    ps.close();
-    conn.close();
-    return rowAffected == 1;
-  }
-
-  // yang boleh dihapus cuma pembayaran yang gagal
-  public boolean hapusPayment(Payment p) throws SQLException {
-    Connection conn = k.getConnection();
-    PreparedStatement ps = conn.prepareStatement("DELETE FROM payments WHERE id = ? AND status = 'FAILED'");
-    ps.setInt(1, p.getId());
-    int rowAffected = ps.executeUpdate();
-    ps.close();
-    conn.close();
-    return rowAffected == 1;
-  }
-
-  private void cekBolehBayar(Connection conn, Invoice i) throws SQLException {
-    // FOR UPDATE = invoice nya dikunci dulu, biar gak dibayar 2 kali barengan
-    PreparedStatement ps = conn.prepareStatement(
-        "SELECT id FROM invoices WHERE id = ? AND status = 'UNPAID' AND due_at > NOW() FOR UPDATE");
-    ps.setInt(1, i.getId());
-    ResultSet rs = ps.executeQuery();
-    boolean bisaDibayar = rs.next();
-    rs.close();
-    ps.close();
-    if (!bisaDibayar) {
-      throw new IllegalArgumentException("Invoice sudah lunas atau lewat jatuh tempo!");
-    }
-
-    ps = conn.prepareStatement("SELECT id FROM payments WHERE invoice_id = ? AND status = 'PENDING'");
-    ps.setInt(1, i.getId());
-    rs = ps.executeQuery();
-    boolean masihNunggu = rs.next();
-    rs.close();
-    ps.close();
-    if (masihNunggu) {
-      throw new IllegalArgumentException("Masih ada pembayaran QRIS yang nunggu di cek admin!");
-    }
-  }
-
-  private int insert(Connection conn, Payment p) throws SQLException {
-    String kueri = "INSERT INTO payments (invoice_id, method, amount, status, recorded_by_user_id, provider, provider_reference) "
-        + "VALUES (?, ?, ?, ?, ?, ?, ?)";
-    PreparedStatement ps = conn.prepareStatement(kueri, Statement.RETURN_GENERATED_KEYS);
-    ps.setInt(1, p.getInvoice().getId());
-    ps.setString(2, p.getMetode());
-    ps.setInt(3, p.getJumlah());
-    ps.setString(4, p.getStatus());
-    // tunai punya admin pencatat, QRIS punya provider dan nomor referensi
-    if (p instanceof CashPayment) {
-      CashPayment cash = (CashPayment) p;
-      ps.setInt(5, cash.getAdmin().getId());
-      ps.setNull(6, Types.VARCHAR);
-      ps.setNull(7, Types.VARCHAR);
-    } else {
-      QrisPayment qris = (QrisPayment) p;
-      ps.setNull(5, Types.INTEGER);
-      ps.setString(6, qris.getProvider());
-      ps.setString(7, qris.getReferensi());
-    }
-    ps.executeUpdate();
-
-    ResultSet rs = ps.getGeneratedKeys();
-    rs.next();
-    int id = rs.getInt(1);
-    rs.close();
-    ps.close();
-    return id;
-  }
-
-  private void lunasi(Connection conn, int paymentId, Invoice i) throws SQLException {
-    PreparedStatement ps = conn.prepareStatement(
-        "UPDATE payments SET status = 'PAID', paid_at = NOW() WHERE id = ? AND status = 'PENDING'");
-    ps.setInt(1, paymentId);
-    int paymentBerubah = ps.executeUpdate();
-    ps.close();
-
-    ps = conn.prepareStatement(
-        "UPDATE invoices SET status = 'PAID', paid_at = NOW() WHERE id = ? AND status = 'UNPAID'");
-    ps.setInt(1, i.getId());
-    int invoiceBerubah = ps.executeUpdate();
-    ps.close();
-
-    if (paymentBerubah != 1 || invoiceBerubah != 1) {
-      throw new IllegalArgumentException("Pembayaran ini sudah diproses!");
-    }
-    dbMembership.aktifkan(conn, i);
   }
 }

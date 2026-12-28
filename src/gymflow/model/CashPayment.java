@@ -1,20 +1,26 @@
 package gymflow.model;
 
+import java.time.LocalDate;
+
 public class CashPayment extends Payment {
-  private AdminGym admin;
+  private int kembalian;
 
-  public CashPayment(Invoice invoice, int jumlah, AdminGym admin) {
-    super(invoice, jumlah);
-    this.admin = admin;
+  public CashPayment(Member member, MembershipPlan plan, User petugas, int uangDiterima) {
+    super(member, plan, petugas);
+    if (uangDiterima < jumlah) {
+      throw new InputException("Uangnya kurang " + Rupiah.format(jumlah - uangDiterima) + "!");
+    }
+    this.kembalian = uangDiterima - jumlah;
   }
 
-  public CashPayment(int id, Invoice invoice, int jumlah, String status, String tanggalBayar, AdminGym admin) {
-    super(id, invoice, jumlah, status, tanggalBayar);
-    this.admin = admin;
+  // dari database, kembaliannya gak disimpan
+  public CashPayment(int id, Member member, MembershipPlan plan, User petugas, String namaPaket, int jumlah,
+      String tanggalBayar, LocalDate mulai, LocalDate berakhir) {
+    super(id, member, plan, petugas, namaPaket, jumlah, tanggalBayar, mulai, berakhir);
   }
 
-  public AdminGym getAdmin() {
-    return admin;
+  public CashPayment(Payment lama) {
+    super(lama);
   }
 
   @Override
@@ -23,12 +29,12 @@ public class CashPayment extends Payment {
   }
 
   @Override
-  public boolean isLangsungLunas() {
-    return true;
+  public String getReferensi() {
+    return "-";
   }
 
   @Override
-  public String getKeterangan() {
-    return "Dicatat oleh " + admin.getNama();
+  public String getPesanLunas() {
+    return super.getPesanLunas() + "\nKembalian: " + Rupiah.format(kembalian);
   }
 }
