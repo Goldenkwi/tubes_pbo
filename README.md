@@ -30,6 +30,10 @@ Login awal: `admin@gym.com` / `admin123`
 2. CASH: isi uang yang diterima, nanti muncul kembaliannya. QRIS: cek uangnya sudah masuk, lalu isi nomor referensi.
 3. Membership langsung aktif. Kalau masih aktif, disambung dari tanggal berakhir yang lama.
 
+## Dokumentasi
+
+ERD, kamus data, use case, class diagram, dan screenshot ada di [docs](docs/README.md).
+
 ## Isi folder src/gymflow
 
 | Folder | Isi |
