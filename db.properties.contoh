@@ -1,0 +1,5 @@
+# Salin file ini jadi db.properties, lalu isi sesuai MySQL di laptop masing-masing.
+# db.properties gak ikut ke GitHub supaya password kalian aman.
+url=jdbc:mysql://localhost:3306/gymflow?serverTimezone=Asia/Jakarta
+user=root
+password=
