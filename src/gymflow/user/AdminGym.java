@@ -1,5 +1,6 @@
 package gymflow.user;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 
 import gymflow.membership.MembershipPlan;
@@ -17,12 +18,11 @@ public class AdminGym extends User {
         super(id, name, email, passwordHash);
     }
 
-    public void managePlan(MembershipPlan plan, double price, boolean active) {
-        plan.setPrice(price);
-        plan.setActive(active);
+    public MembershipPlan managePlan(MembershipPlan plan, BigDecimal price, boolean active) {
+        return plan.withPriceAndActive(price, active);
     }
 
-    public synchronized CashPayment recordCashPayment(Member member, Invoice invoice, double amount) {
+    public synchronized CashPayment recordCashPayment(Member member, Invoice invoice, BigDecimal amount) {
         CashPayment payment = new CashPayment(amount, this);
         if (!member.payInvoice(invoice, payment)) {
             return null;

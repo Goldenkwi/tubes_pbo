@@ -3,28 +3,35 @@ package gymflow.membership;
 import java.math.BigDecimal;
 import java.util.UUID;
 
+import gymflow.util.Money;
+
 public class MembershipPlan {
+    public static final int MAX_DURATION_MONTHS = 120;
+
     private final String id;
     private final String name;
     private final String type;
-    private double price;
+    private final BigDecimal price;
     private final int durationMonths;
-    private boolean isActive;
+    private final boolean active;
 
-    public MembershipPlan(String name, String type, double price, int durationMonths, boolean active) {
+    public MembershipPlan(String name, String type, BigDecimal price, int durationMonths, boolean active) {
         this(UUID.randomUUID().toString(), name, type, price, durationMonths, active);
     }
 
-    public MembershipPlan(String id, String name, String type, double price, int durationMonths, boolean active) {
+    public MembershipPlan(String id, String name, String type, BigDecimal price, int durationMonths, boolean active) {
+        if (id == null || id.isBlank() || id.length() > 36) {
+            throw new IllegalArgumentException("ID paket harus berisi 1–36 karakter.");
+        }
         this.id = id;
         this.name = requiredText(name, 100, "Nama paket");
         this.type = requiredText(type, 50, "Tipe paket");
-        if (durationMonths <= 0) {
-            throw new IllegalArgumentException("Durasi paket harus lebih dari nol.");
+        if (durationMonths <= 0 || durationMonths > MAX_DURATION_MONTHS) {
+            throw new IllegalArgumentException("Durasi paket harus 1–" + MAX_DURATION_MONTHS + " bulan.");
         }
         this.durationMonths = durationMonths;
-        this.price = validatedPrice(price);
-        this.isActive = active;
+        this.price = Money.requireWholeRupiah(price, "Harga paket");
+        this.active = active;
     }
 
     public String getId() {
@@ -39,7 +46,7 @@ public class MembershipPlan {
         return type;
     }
 
-    public double getPrice() {
+    public BigDecimal getPrice() {
         return price;
     }
 
@@ -48,23 +55,11 @@ public class MembershipPlan {
     }
 
     public boolean isAvailable() {
-        return isActive;
+        return active;
     }
 
-    public void setPrice(double price) {
-        this.price = validatedPrice(price);
-    }
-
-    public void setActive(boolean isActive) {
-        this.isActive = isActive;
-    }
-
-    private static double validatedPrice(double price) {
-        if (!Double.isFinite(price) || price <= 0 || price >= 1_000_000_000_000d
-                || BigDecimal.valueOf(price).stripTrailingZeros().scale() > 2) {
-            throw new IllegalArgumentException("Harga harus positif, di bawah satu triliun, dan maksimal dua desimal.");
-        }
-        return price;
+    public MembershipPlan withPriceAndActive(BigDecimal newPrice, boolean newActive) {
+        return new MembershipPlan(id, name, type, newPrice, durationMonths, newActive);
     }
 
     private static String requiredText(String value, int maxLength, String label) {
